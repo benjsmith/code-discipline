@@ -19,7 +19,7 @@ Two modes. Default is production robustness. Teaching is pedagogical simplicity.
 
 ## Default mode (production robustness)
 
-Optimize for: few bugs, crash recovery, clear failure states, small surface, long unattended runs. Language of record for okstratr: strict typed Python (pyright strict, frozen dataclasses / `Literal` / `match`). Inline comments and tests do not count toward code-length budgets.
+Optimize for: few bugs, crash recovery, clear failure states, small surface, long unattended runs. For Python, use strict typing (pyright strict, frozen dataclasses / `Literal` / `match`); in other languages, use the strictest type checking the toolchain offers. Inline comments and tests do not count toward code-length budgets.
 
 ### Principles
 
@@ -34,7 +34,7 @@ Optimize for: few bugs, crash recovery, clear failure states, small surface, lon
 9. **Boring journal.** Append-only log with torn-line recovery; atomic temp+rename for compaction; optional fsync documented honestly (process crash vs power loss). One retention duration (0 = ephemeral with a hard short max). Locked appends across processes; never rewrite a whole mutable file as the only consistency mechanism.
 10. **Side effects behind an interface.** Filesystem, shell, network, clock sit behind a small env/host interface so the core is testable with fakes. Core must not import host-specific modules.
 11. **Tests are part of the product.** One test file per source file. Shared conformance suite for every store backend (run also with retention 0). Shared host conformance with a fake seat that can succeed, fail, hang, or fork children. Crash/replay tests at each sandwich phase. Fake model/provider so tests need no keys. Quality and performance benchmarks gate "equal or better".
-12. **Readability habits taken from a study of nanoGPT, without carrying over what that style leaves out for unattended production:** top-of-file docstring with how to run; file ordered for top-to-bottom reading; comments explain *why*, never *what*; one primary knob that derives the rest (for okstratr: the effort slider).
+12. **Readability habits taken from a study of nanoGPT, without carrying over what that style leaves out for unattended production:** top-of-file docstring with how to run; file ordered for top-to-bottom reading; comments explain *why*, never *what*; one primary knob that derives the rest (for example, a single effort or size setting).
 
 ### Layout template (adapt names to the project)
 
