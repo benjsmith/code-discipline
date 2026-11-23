@@ -1,9 +1,11 @@
 # Code quality study: pi agent harness and pi durable
 
-Written 4 November 2026. Line counts are from cloc 2.02, cross-checked with tokei 12.1, on read-only snapshots of [earendil-works/pi](https://github.com/earendil-works/pi):
+This is an independent reading. It is not affiliated with, endorsed by, or a representation of Mario Zechner or Earendil.
 
-- `main` at 4bb837c
-- tag `v1.0.0`
+Written 4 November 2026. Line counts are from cloc 2.02, cross-checked with tokei 12.1, on read-only snapshots of [earendil-works/pi](https://github.com/earendil-works/pi) (MIT License):
+
+- [`main` at 4bb837c](https://github.com/earendil-works/pi/tree/4bb837c)
+- [tag `v1.0.0`](https://github.com/earendil-works/pi/tree/v1.0.0)
 
 "Code" means non-blank, non-comment lines. Docstrings count as comments.
 
@@ -11,7 +13,7 @@ Written 4 November 2026. Line counts are from cloc 2.02, cross-checked with toke
 
 Both live in one MIT-licensed TypeScript monorepo by Mario Zechner. It used to be github.com/badlogic/pi-mono, which now redirects to github.com/earendil-works/pi.
 
-- **"pi agent harness"** most precisely means `packages/agent` (`@earendil-works/pi-agent-core`). That package is the agent loop: model turn, tool calls, steering and follow-up queues, and events. The name is also used loosely for `packages/coding-agent`, the full `pi` CLI built on top of it. That CLI is a product, not a model of small code: it has 62k code lines.
+- **"pi agent harness"** most precisely means `packages/agent` (`@earendil-works/pi-agent-core`). That package is the agent loop: model turn, tool calls, steering and follow-up queues, and events. The name is also used loosely for `packages/coding-agent`, the full `pi` CLI built on top of it. The full CLI is a large product (62k code lines), so this study uses the smaller `packages/agent` loop as the harness reference.
 - **"pi durable"** is `packages/durable` (`@earendil-works/pi-durable`, v1.5.0, still marked "Experimental"). It is a durable session and task runtime: atomic commits, crash recovery, replay, structured concurrency over tasks, and pluggable storage.
 
 ### Verified sizes
@@ -26,7 +28,7 @@ Both live in one MIT-licensed TypeScript monorepo by Mario Zechner. It used to b
 | ai (provider layer) | 1.5.0 | 23,351 | – | 42,567 | 1.8 |
 | coding-agent (the CLI) | 1.5.0 | 62,296 | – | 63,396 | 1.0 |
 
-**Where the "10k lines" figure comes from.** It is the v1.0 core of durable, with the storage backends and test helpers left out (10.2k). The launch posts said about 15k without tests, about 3k of which was storage. That matches the 14.9k measured here.
+**Where the "10k lines" figure comes from.** It is the v1.0 core of durable, with the storage backends and test helpers left out (10.2k). The [Pi Durable launch post](https://earendil.com/posts/pi-durable/) said about 15k without tests, about 3k of which was storage. That matches the 14.9k measured here.
 
 **Durable has since grown.** About a month later, v1.5.0 is 27.2k code lines. The extra code is in the harness (scheduler, generation, codemode), more storage backends (IndexedDB, Durable Objects), and tool search.
 
@@ -61,7 +63,7 @@ So "10k lines" is true for the core as first released, not for the current packa
 
 ## 2. Code style
 
-The house rules are in the repo's `AGENTS.md`. The code mostly follows them, and they are worth adopting almost word for word:
+The house rules are in the repo's [AGENTS.md](https://github.com/earendil-works/pi/blob/4bb837c/AGENTS.md) at this snapshot. The skill's default mode draws several of these rules, with some size limits tightened:
 
 - **One concept per file.** Files of up to about 1,000 lines are fine; split by concept, not by size.
 - **Short functions.** About 40 lines needs a reason. No boolean flag parameters. Never write the same lines twice. The context argument goes last.
@@ -128,17 +130,17 @@ How this looks in practice:
 
 **Small:** there are no defensive layers inside the trusted core, no option or flag explosion, no dev modes, and policy (when to retry, how long to wait) is left to the caller.
 
-## 5. Honest critiques
+## 5. Limits and tensions in this snapshot
 
-- **Growth.** Durable went from 14.9k to 27.2k code lines in about a month. The "small" claim no longer holds for the current package.
-- **The scheduler breaks its own rule.** `harness/scheduler.ts` is 2,409 code lines against a stated ~1,000-line guideline. `session/session.ts` is 1,594. These are the files where bugs would hide.
+- **Growth.** Durable went from 14.9k to 27.2k code lines in about a month. v1.5.0 is substantially larger than the v1.0 core often cited as about 10k lines.
+- **File size versus the stated guideline.** The scheduler and session modules are larger than the repo's own ~1,000-line guideline (`harness/scheduler.ts` is 2,409 code lines, `session/session.ts` is 1,594, at this snapshot).
 - **The spec is very large.** `docs/spec.md` is 6,533 lines. It is precise, but it is a second codebase to keep in sync, and hard to read in one sitting.
 - **Duplication despite "never write the same lines twice":**
   - `killProcessTree` exists in three packages: `coding-agent/src/utils/shell.ts`, `durable/src/env/node.ts` and `mcp/src/transports/stdio.ts`.
   - `MAX_TIMEOUT_SECONDS` is defined in four places.
   - In `agent-loop.ts`, `agentLoop` and `agentLoopContinue` repeat the same validation and thinking-level mapping, and the end-of-stream finalize block appears twice.
 - **Casts.** There are 29 `as unknown as` casts in durable/src. Most carry a "why" comment, but the count is high for a codebase that leans on its type system.
-- **A weak durability default.** JSONL fsync is off by default. That is fine for process crashes but surprising for something called "durable".
+- **fsync default.** JSONL fsync is off by default; the project's own docs treat that as process-crash consistency, not power-loss durability.
 - **Migration shims are piling up.** For example, ToolTask record version 3 needs a `migrate` function. That is normal for a stored format, but it is a cost of iterating quickly on a persistent schema.
 - **Coupling.** Documents depend on Chord, a CRDT, which is heavyweight if you only need a log. `pi-ai` pulls in four vendor SDKs plus proxy agents.
 

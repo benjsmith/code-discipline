@@ -1,6 +1,8 @@
 # nanoGPT study: pedagogical code as a style reference
 
-Measurements are from cloc 2.04 (Python only; blank lines excluded; "comment" includes docstrings), taken on these snapshots:
+This is an independent reading. It is not affiliated with, endorsed by, or a representation of Andrej Karpathy.
+
+Measurements are from cloc 2.04 (Python only; blank lines excluded; "comment" includes docstrings), taken on these snapshots of Andrej Karpathy's MIT-licensed repositories:
 
 - [nanoGPT](https://github.com/karpathy/nanoGPT) @ 3adf61e (12 November 2025). The README at that commit says it is **deprecated** in favour of nanochat.
 - [minGPT](https://github.com/karpathy/minGPT) @ 37baab7 (8 January 2023), semi-archived.
@@ -19,7 +21,7 @@ Measurements are from cloc 2.04 (Python only; blank lines excluded; "comment" in
 
 The README's "~300-line train.py / ~300-line model.py" counts physical lines (336 and 330). The executable code is about 230 lines each. A whole GPT-2 reproduction (DDP, mixed precision, checkpoint and resume, GPT-2 weight import, cosine LR, MFU) fits in about 480 code lines.
 
-Lineage matters. minGPT was the **educational** one ("small, clean, interpretable and educational"). nanoGPT, in its own words, "prioritizes teeth over education": it stays simple but reproduces real benchmarks. nanochat keeps that stance over the whole LLM pipeline: "no giant configuration objects, model factories, or if-then-else monsters ... minimal, readable, hackable, maximally-forkable strong baseline". So "Karpathy style" is better read as **simplest code that still really works, written to be read top to bottom and forked**, not as toy code.
+Lineage matters. minGPT was the **educational** one ("small, clean, interpretable and educational"). nanoGPT, in its own words, "prioritizes teeth over education": it stays simple but reproduces real benchmarks. nanochat keeps that stance over the whole LLM pipeline: "no giant configuration objects, model factories, or if-then-else monsters ... minimal, readable, hackable, maximally-forkable strong baseline". A fair reading of these repositories is the simplest code that still really works, written to be read top to bottom and forked, not toy code.
 
 ## 2. What makes it pedagogical
 
@@ -58,9 +60,9 @@ Lineage matters. minGPT was the **educational** one ("small, clean, interpretabl
 - A dataloader class: `get_batch` is a 15-line "poor man's data loader" over a memmap.
 - Generality: nanochat drops features rather than adding flags, and changes must hold across the one dial.
 
-## 4. Essence vs pi durable's robustness style
+## 4. nanoGPT compared with pi-durable
 
-| | nanoGPT / Karpathy | pi durable |
+| | nanoGPT | pi-durable |
 |---|---|---|
 | Optimises for | a reader understanding and forking it quickly | a system surviving crashes, races and partial failure correctly |
 | Unit of design | the concept (attention, block, training step) | the state machine (task state, journal entry, result case) |
@@ -73,22 +75,24 @@ Lineage matters. minGPT was the **educational** one ("small, clean, interpretabl
 | Comments | narrative, first person, the reason and the doubt | rule-bound, terse, invariant-oriented |
 | Failure is cheap because | a human is watching and reruns from a checkpoint | no one is watching, so the code must decide |
 
-They agree more than they differ: both refuse frameworks and indirection, one concept per file, small surface, no speculative generality. The split is about **who handles failure**. Karpathy hands it to the human operator; durable puts it in the code.
+They agree more than they differ: both refuse frameworks and indirection, one concept per file, small surface, no speculative generality. The split is about **who handles failure**. In this style, a human operator is expected to handle failure (for example by rerunning from a checkpoint); durable puts that decision in the code.
 
-## 5. Honest critiques (production and orchestration)
+## 5. Where this style does not fit unattended production
+
+These repositories are written for a reader and a human operator, not for a long-running daemon. The points below are about that mismatch, not defects in a teaching or research codebase.
 
 1. **`exec(open('configurator.py').read())` plus `exec(config_file)`** runs any Python from a CLI argument with full globals. It's fine for a researcher's own config; for an orchestrator that takes plans or configs from agents, it is arbitrary code execution. Overrides are checked only by `type(a) == type(b)`, with no range or cross-field checks.
 2. **Config as mutable module globals.** Nothing is importable or testable in isolation. `train.py` has no functions to call, so you can't unit-test the loop, run two configs in one process, or reuse it from a scheduler.
-3. **Non-atomic checkpointing.** `torch.save(checkpoint, 'ckpt.pt')` overwrites in place; a crash mid-write corrupts the only checkpoint (nanochat also writes directly). The logic is also odd: `best_val_loss` is overwritten whenever `always_save_checkpoint` is on, even if val got worse. A multi-day run can lose its resume point.
-4. **Asserts as the error model.** They vanish under `python -O`, give no typed reason, and turn every bad input into a crash. Fine with a human present; wrong for a long-running daemon that must classify failure (retryable, fatal, needs a human).
-5. **Known unknowns stay in.** The `_orig_mod.` prefix hack and the weight-tying warning are admitted mysteries papered over. Honest, but production code should pin the cause or wrap it with a test.
-6. **No tests (nanoGPT).** Correctness is shown by the loss curve and HF parity. That works because the output is a scalar a human watches. An orchestrator's correctness lives in rare interleavings (crash during write, two writers, lost child processes), which no demo run will show.
+3. **Non-atomic checkpointing.** `torch.save(checkpoint, 'ckpt.pt')` overwrites in place; a crash mid-write can corrupt the only checkpoint (nanochat also writes directly). In addition, `best_val_loss` is overwritten whenever `always_save_checkpoint` is on, even if val got worse, so a multi-day run can lose its best resume point.
+4. **Asserts as the error model.** They vanish under `python -O`, give no typed reason, and turn every bad input into a crash. Fine with a human present; a poor fit for a long-running daemon that must classify failure (retryable, fatal, needs a human).
+5. **Known unknowns stay in.** The comments leave some behaviour unexplained (for example the `_orig_mod.` prefix hack and the weight-tying warning); the author flags that uncertainty in the source. For unattended production, the cause would want pinning or a test.
+6. **No tests (nanoGPT).** Correctness is shown by the loss curve and HF parity. That works because the output is a scalar a human watches. An unattended system's correctness often lives in rare interleavings (crash during write, two writers, lost child processes), which no demo run will show.
 7. **No process supervision.** No signal handling, no process-group kill, no timeouts or liveness, no cleanup on DDP failure beyond `destroy_process_group()` at the happy end. nanochat's `engine.py` uses `signal.alarm` (main thread only, Unix only). nanochat's `execution.py` is admirably honest that it is "not a true security sandbox".
-8. **Does not scale in contributors or features.** The single-dial and fork-me model works because one author curates it, and nanoGPT was deprecated rather than extended. Forks drift and fixes don't flow back. An orchestrator with several hosts and adapters needs stable interfaces, which this style avoids on purpose.
+8. **A small, author-curated surface.** The author kept a small surface and later pointed people at a successor (nanochat) rather than growing nanoGPT in place. Forks may drift, and fixes may not flow back. An unattended system with several hosts and adapters usually needs stable interfaces, which this style avoids on purpose.
 9. **Duplication by design** (`bench.py`, the model/train/sample setup repeated) is cheap at 800 lines, but the same habit can produce many slightly different copies of a helper such as a safe-write routine.
 
 ## 6. What carries over
 
-Take from Karpathy: the reading order of each file, a top-of-file docstring with run commands and references, comments that give the reason, written uncertainty, one switch per feature with a readable default path, the "single dial" (one setting that the rest are derived from), and refusing frameworks.
+Take from these repositories: the reading order of each file, a top-of-file docstring with run commands and references, comments that give the reason, written uncertainty, one switch per feature with a readable default path, the "single dial" (one setting that the rest are derived from), and refusing frameworks.
 
 Don't take, for production: exec-config, mutable globals, assert-only errors, in-place writes, accepted duplication, no tests.

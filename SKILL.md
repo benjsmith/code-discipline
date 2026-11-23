@@ -2,9 +2,10 @@
 name: code-discipline
 description: >-
   Use when writing or rewriting production code for robustness and clarity, or
-  when asked for /code-discipline. Default mode follows pi-durable patterns; add
-  "teaching" (/code-discipline teaching) for Karpathy/nanoGPT pedagogical style
-  on explainers and walkthroughs only.
+  when asked for /code-discipline. Default mode is production robustness,
+  informed by a reading of pi-durable; add "teaching" (/code-discipline
+  teaching) for a pedagogical style informed by a reading of nanoGPT, on
+  explainers and walkthroughs only.
 ---
 # Code discipline
 
@@ -12,15 +13,15 @@ Two modes. Default is production robustness. Teaching is pedagogical simplicity.
 
 ## Mode selection
 
-- **Default** unless the ask says `teaching`, "Karpathy", "nanoGPT style", "pedagogical", or the deliverable is an explainer, walkthrough, notebook, or reference demo.
+- **Default** unless the ask says `teaching`, "nanoGPT style", "pedagogical", or the deliverable is an explainer, walkthrough, notebook, or reference demo.
 - **Never use teaching** for kernels, journals, process supervision, host adapters, schedulers, stores, or anything that must survive crashes, kill orphans, or run unattended. If teaching code later moves into production, rewrite it in default mode.
 - **Safety floor in both modes:** never `exec` untrusted config; never overwrite the only copy of durable state in place; never leave child processes or process-group grandchildren running after a kill.
 
-## Default mode (pi durable essence)
+## Default mode (production robustness)
 
 Optimize for: few bugs, crash recovery, clear failure states, small surface, long unattended runs. Language of record for okstratr: strict typed Python (pyright strict, frozen dataclasses / `Literal` / `match`). Inline comments and tests do not count toward code-length budgets.
 
-### Essence
+### Principles
 
 1. **One concept per file.** Cap files around 600 lines. Functions about 40 lines or give a reason. No boolean flag parameters; split into named functions. Context/config argument last. Never copy the same lines twice — extract a helper.
 2. **State is data.** Every state and every result is a closed tagged union (frozen dataclass + `Literal` tag, or `Enum`). Switch on the tag. Impossible states cannot be represented. No free-form result dicts with optional keys.
@@ -33,7 +34,7 @@ Optimize for: few bugs, crash recovery, clear failure states, small surface, lon
 9. **Boring journal.** Append-only log with torn-line recovery; atomic temp+rename for compaction; optional fsync documented honestly (process crash vs power loss). One retention duration (0 = ephemeral with a hard short max). Locked appends across processes; never rewrite a whole mutable file as the only consistency mechanism.
 10. **Side effects behind an interface.** Filesystem, shell, network, clock sit behind a small env/host interface so the core is testable with fakes. Core must not import host-specific modules.
 11. **Tests are part of the product.** One test file per source file. Shared conformance suite for every store backend (run also with retention 0). Shared host conformance with a fake seat that can succeed, fail, hang, or fork children. Crash/replay tests at each sandwich phase. Fake model/provider so tests need no keys. Quality and performance benchmarks gate "equal or better".
-12. **Borrow Karpathy readability without Karpathy omission:** top-of-file docstring with how to run; file ordered for top-to-bottom reading; comments explain *why*, never *what*; one primary knob that derives the rest (for okstratr: the effort slider).
+12. **Readability habits taken from a study of nanoGPT, without carrying over what that style leaves out for unattended production:** top-of-file docstring with how to run; file ordered for top-to-bottom reading; comments explain *why*, never *what*; one primary knob that derives the rest (for okstratr: the effort slider).
 
 ### Layout template (adapt names to the project)
 
@@ -53,11 +54,11 @@ Leave room without building network yet: pluggable store + conformance suite; pu
 - [ ] Conformance + crash/replay tests green; no API keys in tests
 - [ ] LOC budget respected (comments/tests excluded); giant dispatch functions gone
 
-## Teaching mode (Karpathy / nanoGPT essence)
+## Teaching mode (pedagogical style)
 
-Optimize for: one top-to-bottom read that *is* the lecture; the simplest code that still really works ("teeth over toys"); a demo that runs in minutes. Prefer for explainers, tutorials, notebooks, reference implementations, and walkthroughs of a concept. Not for unattended production.
+Optimize for: one top-to-bottom read that *is* the lecture; the simplest code that still really works (nanoGPT: "prioritizes teeth over education"); a demo that runs in minutes. Prefer for explainers, tutorials, notebooks, reference implementations, and walkthroughs of a concept. Not for unattended production.
 
-### Essence
+### Principles
 
 1. **Reading order = learning order.** Build the concept in file order (foundations → composition → the thing). Flat layout. No framework, no Trainer/callbacks/registries unless that *is* the lesson.
 2. **Linear execution.** Prefer a readable script or a short main that goes settings → setup → work → loop. Minimize indirection so a reader never hunts definitions across packages.
@@ -81,3 +82,7 @@ Optimize for: one top-to-bottom read that *is* the lecture; the simplest code th
 - If both modes seem to apply, **default wins** for any path that can crash, kill, or persist.
 - Teaching mode may produce companion docs or `examples/` next to default-mode core; do not mix modes inside one module.
 - When measuring "beautiful and small", exclude comments and tests in both modes; teaching mode may use more comments per line of code.
+
+## Sources
+
+See the [README Sources section](README.md#sources) for links, licenses, and the independent-reading note.
