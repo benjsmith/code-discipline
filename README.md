@@ -16,4 +16,4 @@ Never `exec` untrusted config, never overwrite the only copy of durable state in
 
 ## License
 
-Private. All rights reserved unless otherwise noted.
+MIT License. Copyright 2026 Benjamin Charles Smith. See [LICENSE](LICENSE).

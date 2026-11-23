@@ -1,9 +1,10 @@
 # nanoGPT study: pedagogical code as a style reference
 
-Sources were cloned to `/workspace/refs/nanogpt/` and measured with cloc 2.04 (Python only; blank lines excluded; "comment" includes docstrings).
-- `nanoGPT` @ 3adf61e (2025-11-12). The README now says it is **deprecated** in favour of nanochat.
-- `minGPT` @ 37baab7 (2023-01-08), semi-archived.
-- `nanochat` @ 92d63d4 (2026-07-03), the active successor.
+Measurements are from cloc 2.04 (Python only; blank lines excluded; "comment" includes docstrings), taken on these snapshots:
+
+- [nanoGPT](https://github.com/karpathy/nanoGPT) @ 3adf61e (12 November 2025). The README at that commit says it is **deprecated** in favour of nanochat.
+- [minGPT](https://github.com/karpathy/minGPT) @ 37baab7 (8 January 2023), semi-archived.
+- [nanochat](https://github.com/karpathy/nanochat) @ 92d63d4 (3 July 2026), the active successor.
 
 ## 1. Verified size
 
@@ -84,30 +85,10 @@ They agree more than they differ: both refuse frameworks and indirection, one co
 6. **No tests (nanoGPT).** Correctness is shown by the loss curve and HF parity. That works because the output is a scalar a human watches. An orchestrator's correctness lives in rare interleavings (crash during write, two writers, lost child processes), which no demo run will show.
 7. **No process supervision.** No signal handling, no process-group kill, no timeouts or liveness, no cleanup on DDP failure beyond `destroy_process_group()` at the happy end. nanochat's `engine.py` uses `signal.alarm` (main thread only, Unix only). nanochat's `execution.py` is admirably honest that it is "not a true security sandbox".
 8. **Does not scale in contributors or features.** The single-dial and fork-me model works because one author curates it, and nanoGPT was deprecated rather than extended. Forks drift and fixes don't flow back. An orchestrator with several hosts and adapters needs stable interfaces, which this style avoids on purpose.
-9. **Duplication by design** (`bench.py`, the model/train/sample setup repeated) is cheap at 800 lines, but it's exactly how okstratr ended up with ~12 copies of the safe-write code.
+9. **Duplication by design** (`bench.py`, the model/train/sample setup repeated) is cheap at 800 lines, but the same habit can produce many slightly different copies of a helper such as a safe-write routine.
 
-## 6. What carries over to okstratr
+## 6. What carries over
 
-Take from Karpathy: the reading order of each file, a top-of-file docstring with run commands and references, comments that give the reason, written uncertainty, one switch per feature with a readable default path, the "single dial" (okstratr's effort slider is that dial, and everything else should be derived from it), and refusing frameworks.
+Take from Karpathy: the reading order of each file, a top-of-file docstring with run commands and references, comments that give the reason, written uncertainty, one switch per feature with a readable default path, the "single dial" (one setting that the rest are derived from), and refusing frameworks.
 
 Don't take, for production: exec-config, mutable globals, assert-only errors, in-place writes, accepted duplication, no tests.
-
-## 7. Proposed `code-discipline` modes
-
-**Default (`/code-discipline`), production, from pi durable:**
-- closed state and result types (frozen dataclasses + `match`, strict pyright); a small typed error set; validation only at boundaries;
-- intent→action→outcome journaling, atomic writes, single-writer storage, restart budgets ending in a named failed state, cancellation down the tree, process-group kill, no default timeouts (liveness instead);
-- one concept per file, functions of about 40 lines or fewer, no boolean flag params, no duplication (one helper, imported);
-- tests required: unit + crash/replay + shared backend suite; fake model/harness;
-- **borrowed from Karpathy even in default mode:** file docstrings with usage, reading order, comments giving the reason (uncounted toward LOC), and a single derived dial instead of option sprawl.
-
-**Teaching (`/code-discipline teaching`), from Karpathy:**
-- optimise for a reader building understanding in one top-to-bottom pass; the file order follows the concept; one-file-per-idea, flat layout;
-- the paper or idea stays visible in the code: math inline, shape/units notes, citations, a readable fallback next to the fast path;
-- narrative comments allowed and encouraged, including "why not the obvious way" and honest TODOs or uncertainty;
-- small duplication allowed if it keeps a file standalone; minimal abstractions (no classes without state, no registries or plugins);
-- a working demo in minutes (tiny config) before any scale knobs; one switch per advanced feature;
-- `assert` is acceptable for invariants, **but** the mode should still refuse exec-config of untrusted input, in-place overwrite of the only copy of state, and leaking child processes. These are the safety floor and they hold in both modes;
-- tests are light: a small parity or golden test that proves the teaching code is correct.
-
-**Rule of thumb:** teaching mode is for explainers, reference implementations, examples, notebooks and the "how okstratr plans" walkthrough. It must never be used for the okstratr kernel, journal, supervisor or adapters. When a teaching artefact graduates into production, re-run it through default mode.
