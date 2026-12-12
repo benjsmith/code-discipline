@@ -17,7 +17,7 @@ This skill was informed by an independent reading of these projects. It is not a
 - Mario Zechner's [pi / pi-durable](https://github.com/earendil-works/pi) (MIT License)
 - Andrej Karpathy's [minGPT](https://github.com/karpathy/minGPT), [nanoGPT](https://github.com/karpathy/nanoGPT), and [nanochat](https://github.com/karpathy/nanochat) (MIT License)
 
-Other books, talks, and essays are cited by name in the "Where sources differ" section of `SKILL.md` for further reading. Their authors have not reviewed or endorsed this skill.
+Other books, talks, and essays are cited by name in the "Where sources differ" section of `SKILL.md` for further reading.
 
 See `research/` for the notes behind the two modes.
 

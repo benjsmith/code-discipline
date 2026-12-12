@@ -57,7 +57,7 @@ Lineage matters. minGPT was the **educational** one ("small, clean, interpretabl
 
 **Design choices that keep the surface small**
 - Configuration is plain module globals overridden with `exec`, not a config system or typed configs. nanoGPT uses no CLI framework (nanochat uses argparse), `print` rather than a logging framework, and no abstractions for other models or plugin points. Checks are `assert` statements, and nanoGPT has no test files.
-- A dataloader class: `get_batch` is a 15-line "poor man's data loader" over a memmap.
+- `get_batch` is a 15-line function that reads batches directly from a memmap, in place of a dataloader class.
 - Generality: nanochat drops features rather than adding flags, and changes must hold across the one dial.
 
 ## 4. nanoGPT compared with pi-durable
