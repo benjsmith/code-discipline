@@ -76,10 +76,6 @@ Principles 8 to 12 apply to code that persists state, supervises processes, or r
 
 In a project like this, keep one scheduler and one policy layer, and keep persistence in `store`.
 
-### Colony/swarm readiness (when the project needs it)
-
-Leave room without building network yet: pluggable store + conformance suite; pull workers with leases; steps that can add steps; diversity of strategies; colony size from quality-vs-cost utility; collapses to one agent when work does not split. One machine and many VMs are the same core with different store backends.
-
 ### Checklist before claiming done
 
 - [ ] States and results are closed tagged unions; type checker clean at its strictest setting
