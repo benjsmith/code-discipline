@@ -30,9 +30,9 @@ Both live in one MIT-licensed TypeScript monorepo by Mario Zechner. It used to b
 
 **Where the "10k lines" figure comes from.** It is the v1.0 core of durable, with the storage backends and test helpers left out (10.2k). The [Pi Durable launch post](https://earendil.com/posts/pi-durable/) said about 15k without tests, about 3k of which was storage. That matches the 14.9k measured here.
 
-**Durable has since grown.** About a month later, v1.5.0 is 27.2k code lines. The extra code is in the harness (scheduler, generation, codemode), more storage backends (IndexedDB, Durable Objects), and tool search.
+**Later versions.** About a month after v1.0.0, v1.5.0 is 27.2k code lines. The extra code is in the harness (scheduler, generation, codemode), more storage backends (IndexedDB, Durable Objects), and tool search.
 
-So "10k lines" is true for the core as first released, not for the current package.
+So "10k lines" describes the v1.0 core; v1.5.0 includes the later additions.
 
 **Durable 1.5.0 by directory (code lines):**
 

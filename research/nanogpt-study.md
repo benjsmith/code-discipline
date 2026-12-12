@@ -55,8 +55,8 @@ Lineage matters. minGPT was the **educational** one ("small, clean, interpretabl
 - Every advanced feature turns on with one switch: DDP is detected from the `RANK` env var, and resume or pretrained loading is `init_from = 'scratch' | 'resume' | 'gpt2*'`.
 - nanochat's "single dial of complexity": `--depth` derives width, heads, LR, horizon and weight decay, and "any candidate changes ... have to be principled enough that they work for all settings of depth". Complexity is pushed out of the user's interface, not just deferred.
 
-**What is deliberately omitted**
-- A config system (globals + `exec`), typed configs, CLI frameworks (nanoGPT), argparse (nanoGPT; nanochat uses it), logging frameworks (`print`), abstractions for "other models", plugin points, error handling (`assert` is the only guard), tests (nanoGPT has none), atomic writes, retries, input validation beyond type equality.
+**Design choices that keep the surface small**
+- Configuration is plain module globals overridden with `exec`, not a config system or typed configs. nanoGPT uses no CLI framework (nanochat uses argparse), `print` rather than a logging framework, and no abstractions for other models or plugin points. Checks are `assert` statements, and nanoGPT has no test files.
 - A dataloader class: `get_batch` is a 15-line "poor man's data loader" over a memmap.
 - Generality: nanochat drops features rather than adding flags, and changes must hold across the one dial.
 
