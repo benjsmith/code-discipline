@@ -75,7 +75,7 @@ The house rules are in the repo's [AGENTS.md](https://github.com/earendil-works/
 
 How this looks in practice:
 
-- **Naming:** plain domain nouns (`Session`, `Transaction`, `ToolTask`, `Scheduler`, `TaskOutcome`) and verb functions. No `utils.ts` dumping grounds.
+- **Naming:** plain domain nouns (`Session`, `Transaction`, `ToolTask`, `Scheduler`, `TaskOutcome`) and verb functions. There are no catch-all `utils.ts` files.
 - **State is data:** `TaskState` is a tagged union with the cases `pending`, `running`, `waiting` (with a `failFast`/`allSettled` join), `sleeping`, `completing` and `terminal`. `TaskOutcome` is `completed | failed | aborted | orphaned | faulted`. Code switches on the tag, so an impossible state cannot be represented.
 - **Errors are typed.** `errors.ts` defines a small closed set: `ReadAfterWrite`, `StorageRequestError`, `SessionFailed`, `ReadOnlySession`, `ConversationBusy`, `ConversationIdle`. The process environment returns `Result<T, ExecutionError>` rather than throwing. A storage error is defined as fatal to the session: you reopen rather than limp on.
 - **Side effects are isolated.** Everything that touches the outside world (filesystem, shell, network, clock) sits behind the `env/` interface, with `node.ts` as one implementation. The scheduler and session never call `fs` or `child_process` directly.
@@ -112,11 +112,11 @@ How this looks in practice:
    - An append failure that leaves the file in an uncertain state "poisons" the backend so nothing more is written.
    - Compaction writes a temp file and renames it.
 
-   fsync is optional and off by default. The guarantee is therefore crash-consistency for a process crash, not for a power loss. The docs state this honestly.
+   fsync is optional and off by default. The guarantee is therefore crash-consistency for a process crash, not for a power loss. The docs state this guarantee.
 
 6. **Process supervision.** Children are spawned `detached: true`, so each gets its own process group. Every kill path goes through `killProcessTree(pid)`, which uses `process.kill(-pid, "SIGKILL")` on Unix and `taskkill /T` on Windows. A shell command cannot leave grandchildren behind. The bash tool has no default timeout, only an optional one with a maximum. Liveness is the caller's decision, not a fixed constant.
 
-7. **A loop that stays honest about truncation.** In `agent-loop.ts`, if the model stopped because it hit the output limit (`stopReason === "length"`), every tool call in that message is failed rather than run, because its arguments may be cut off. Tool-set changes are recorded as add/remove deltas (`declareToolChanges`), so replaying the transcript rebuilds exactly the tools the model saw.
+7. **A loop that handles truncation explicitly.** In `agent-loop.ts`, if the model stopped because it hit the output limit (`stopReason === "length"`), every tool call in that message is failed rather than run, because its arguments may be cut off. Tool-set changes are recorded as add/remove deltas (`declareToolChanges`), so replaying the transcript rebuilds exactly the tools the model saw.
 
 8. **Testing as a product feature.**
    - One shared storage-conformance suite (about 2k lines) runs against every backend. The env conformance suite does the same for environments.
@@ -130,21 +130,26 @@ How this looks in practice:
 
 **Small:** there are no defensive layers inside the trusted core, no option or flag explosion, no dev modes, and policy (when to retry, how long to wait) is left to the caller.
 
-## 5. Limits and tensions in this snapshot
+## 5. Context of the source
 
-- **Growth.** Durable went from 14.9k to 27.2k code lines in about a month. v1.5.0 is substantially larger than the v1.0 core often cited as about 10k lines.
-- **File size versus the stated guideline.** The scheduler and session modules are larger than the repo's own ~1,000-line guideline (`harness/scheduler.ts` is 2,409 code lines, `session/session.ts` is 1,594, at this snapshot).
-- **The spec is very large.** `docs/spec.md` is 6,533 lines. It is precise, but it is a second codebase to keep in sync, and hard to read in one sitting.
-- **Duplication despite "never write the same lines twice":**
-  - `killProcessTree` exists in three packages: `coding-agent/src/utils/shell.ts`, `durable/src/env/node.ts` and `mcp/src/transports/stdio.ts`.
-  - `MAX_TIMEOUT_SECONDS` is defined in four places.
-  - In `agent-loop.ts`, `agentLoop` and `agentLoopContinue` repeat the same validation and thinking-level mapping, and the end-of-stream finalize block appears twice.
-- **Casts.** There are 29 `as unknown as` casts in durable/src. Most carry a "why" comment, but the count is high for a codebase that leans on its type system.
-- **fsync default.** JSONL fsync is off by default; the project's own docs treat that as process-crash consistency, not power-loss durability.
-- **Migration shims are piling up.** For example, ToolTask record version 3 needs a `migrate` function. That is normal for a stored format, but it is a cost of iterating quickly on a persistent schema.
-- **Coupling.** Documents depend on Chord, a CRDT, which is heavyweight if you only need a log. `pi-ai` pulls in four vendor SDKs plus proxy agents.
+- **Scope over time.** Durable 1.0.0 is 14.9k code lines. v1.5.0, about a month later, is 27.2k, with additions in the harness (scheduler, generation, codemode), more storage backends (IndexedDB, Durable Objects), and tool search.
+- **Specification.** `docs/spec.md` is 6,533 lines and sets out the runtime's invariants and behaviour in detail.
+- **Durability setting.** JSONL fsync is optional and off by default. The documented guarantee for that setting is consistency after a process crash.
+- **Stored formats.** Records carry versions, and ToolTask record version 3 has a `migrate` function.
+- **Dependencies.** Documents use Chord, a CRDT. `pi-ai` holds the provider SDKs (Anthropic, OpenAI, Google, Bedrock) and proxy agents.
 
-## 6. Uncertainties
+## 6. What this skill adds
+
+The skill's default mode takes the techniques in section 3 as its basis. For code written under this skill, it also sets these choices of its own:
+
+- a file-size guide of around 600 lines, split by concept;
+- one shared helper where the same lines would otherwise be written twice;
+- strict type checking, with a short "why" comment on any cast;
+- the journal's durability guarantee written next to the journal, including whether fsync is on;
+- stored formats versioned from the first release, with migrations kept small;
+- tests for crash and replay, and one conformance suite shared by every store backend.
+
+## 7. Uncertainties
 
 - **"Pi agent harness"** could mean the loop core (packages/agent, 1.8k lines) or the full coding-agent CLI (62k lines). This study treats the loop core, plus durable's `harness/` directory, as the reference.
 - **The "10k" figure** is reconstructed from v1.0.0 measurements and blog posts. I could not confirm the exact basis the author used.

@@ -12,7 +12,7 @@ Measurements are from cloc 2.04 (Python only; blank lines excluded; "comment" in
 
 | repo | code | comment | comment:code | tests (code) |
 |---|---|---|---|---|
-| nanoGPT, all .py | 808 | 277 | 0.34 | **0** (no test files) |
+| nanoGPT, all .py | 808 | 277 | 0.34 | 0 (no test files) |
 | nanoGPT core: `train.py` 232 + `model.py` 221 + `configurator.py` 24 | 477 | 164 | 0.34 | 0 |
 | nanoGPT rest: sample 69, bench 94, 3× data prep 99, 7 config files 69 | 331 | 113 | | |
 | minGPT, all .py (model 193, bpe 160, trainer 75, utils 57, 2 projects 194) | 723 | 334 | 0.46 | 33 (one HF-parity test) |
@@ -70,29 +70,42 @@ Lineage matters. minGPT was the **educational** one ("small, clean, interpretabl
 | Errors | `assert` and crash; the human reruns | a small typed error set; every failure ends in a named terminal state |
 | State and persistence | a single `torch.save` over `ckpt.pt` | an append-only journal, replay, fsync options, shared backend test suite |
 | Config | mutable module globals overridden by `exec` | typed and checked at the boundary |
-| Duplication | accepted to keep files standalone (`bench.py`) | rejected in principle (though it slips) |
+| Duplication | accepted to keep files standalone (`bench.py`) | avoided as a stated rule |
 | Tests | none / few; correctness = the loss curve and GPT-2 parity | large shared suites, fake model, crash tests |
 | Comments | narrative, first person, the reason and the doubt | rule-bound, terse, invariant-oriented |
 | Failure is cheap because | a human is watching and reruns from a checkpoint | no one is watching, so the code must decide |
 
 They agree more than they differ: both refuse frameworks and indirection, one concept per file, small surface, no speculative generality. The split is about **who handles failure**. In this style, a human operator is expected to handle failure (for example by rerunning from a checkpoint); durable puts that decision in the code.
 
-## 5. Where this style does not fit unattended production
+## 5. Context of the source
 
-These repositories are written for a reader and a human operator, not for a long-running daemon. The points below are about that mismatch, not defects in a teaching or research codebase.
+These repositories are written to be read top to bottom, and run by a person who is present and can rerun from a checkpoint. The notes below describe the choices that go with that setting.
 
-1. **`exec(open('configurator.py').read())` plus `exec(config_file)`** runs any Python from a CLI argument with full globals. It's fine for a researcher's own config; for an orchestrator that takes plans or configs from agents, it is arbitrary code execution. Overrides are checked only by `type(a) == type(b)`, with no range or cross-field checks.
-2. **Config as mutable module globals.** Nothing is importable or testable in isolation. `train.py` has no functions to call, so you can't unit-test the loop, run two configs in one process, or reuse it from a scheduler.
-3. **Non-atomic checkpointing.** `torch.save(checkpoint, 'ckpt.pt')` overwrites in place; a crash mid-write can corrupt the only checkpoint (nanochat also writes directly). In addition, `best_val_loss` is overwritten whenever `always_save_checkpoint` is on, even if val got worse, so a multi-day run can lose its best resume point.
-4. **Asserts as the error model.** They vanish under `python -O`, give no typed reason, and turn every bad input into a crash. Fine with a human present; a poor fit for a long-running daemon that must classify failure (retryable, fatal, needs a human).
-5. **Known unknowns stay in.** The comments leave some behaviour unexplained (for example the `_orig_mod.` prefix hack and the weight-tying warning); the author flags that uncertainty in the source. For unattended production, the cause would want pinning or a test.
-6. **No tests (nanoGPT).** Correctness is shown by the loss curve and HF parity. That works because the output is a scalar a human watches. An unattended system's correctness often lives in rare interleavings (crash during write, two writers, lost child processes), which no demo run will show.
-7. **No process supervision.** No signal handling, no process-group kill, no timeouts or liveness, no cleanup on DDP failure beyond `destroy_process_group()` at the happy end. nanochat's `engine.py` uses `signal.alarm` (main thread only, Unix only). nanochat's `execution.py` is admirably honest that it is "not a true security sandbox".
-8. **A small, author-curated surface.** The author kept a small surface and later pointed people at a successor (nanochat) rather than growing nanoGPT in place. Forks may drift, and fixes may not flow back. An unattended system with several hosts and adapters usually needs stable interfaces, which this style avoids on purpose.
-9. **Duplication by design** (`bench.py`, the model/train/sample setup repeated) is cheap at 800 lines, but the same habit can produce many slightly different copies of a helper such as a safe-write routine.
+1. **Configuration by `exec`.** `exec(open('configurator.py').read())` and `exec(config_file)` apply configuration from a CLI argument as Python, using the script's globals. Overrides are checked with `type(a) == type(b)`. This suits a researcher running their own configs.
+2. **Config as module globals.** `train.py` is a module-level script: settings, setup and the training loop in one file, run from the command line.
+3. **Checkpointing.** `torch.save(checkpoint, 'ckpt.pt')` writes the checkpoint file directly (nanochat writes directly as well). When `always_save_checkpoint` is on, the checkpoint is saved at each evaluation.
+4. **`assert` as the guard.** Assertions are the checks used in the training path. A failed assertion stops the run, and the person running it looks at the message and reruns.
+5. **Open questions in comments.** Some comments record uncertainty in the author's own words, for example about the `_orig_mod.` prefix and the weight-tying warning. The reader sees where the edges are.
+6. **Correctness checks.** nanoGPT has no test files. Correctness is shown by the loss curve and by comparison with GPT-2 weights, which a person watches.
+7. **Process handling.** Runs are started and stopped by the person or the launcher. DDP cleanup calls `destroy_process_group()` at the end of the run. nanochat's `engine.py` uses `signal.alarm`. nanochat's `execution.py` describes its sandbox as "not a true security sandbox".
+8. **A small, curated surface.** nanoGPT keeps a small surface, and its README points readers to nanochat as the successor.
+9. **Standalone files.** Some files, such as `bench.py`, repeat the core of the training loop so that each file can be read on its own.
 
-## 6. What carries over
+## 6. What this skill adds
+
+For unattended production code, this skill adds the following. These are the skill's own choices for its scope.
+
+- Configuration parsed into typed values at the boundary, without running config as code.
+- Config passed as data, so a loop can be imported, called and tested.
+- Writes to durable state that keep the previous copy until the new one is complete.
+- Typed errors with named outcomes, so a failure can be classified when no person is watching.
+- Tests that pin behaviour, including crash, replay and concurrency cases that a demo run does not reach.
+- Process supervision: process-group cleanup when a child is killed, and liveness checks.
+- Stable interfaces between the core and its hosts and adapters.
+- One shared helper for a write or cleanup path used in several places.
+
+## 7. What carries over
 
 Take from these repositories: the reading order of each file, a top-of-file docstring with run commands and references, comments that give the reason, written uncertainty, one switch per feature with a readable default path, the "single dial" (one setting that the rest are derived from), and refusing frameworks.
 
-Don't take, for production: exec-config, mutable globals, assert-only errors, in-place writes, accepted duplication, no tests.
+For teaching code, the skill keeps these habits as they are. For unattended production code, the skill adds the items in section 6: typed configuration, config as data, writes that keep the previous copy, typed errors, shared helpers and tests.
